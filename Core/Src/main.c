@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include <string.h>
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -100,6 +101,10 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+	  HAL_GPIO_TogglePin(LD3_GPIO_Port, LD3_Pin);
+	  const char msg[] = "hello serre\r\n";
+	  HAL_UART_Transmit(&huart2, (uint8_t*)msg, strlen(msg), 100);
+	  HAL_Delay(50);
   }
   /* USER CODE END 3 */
 }
