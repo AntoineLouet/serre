@@ -1,0 +1,11 @@
+Debug/
+Release/
+build/
+.settings/
+*.o
+*.d
+*.elf
+*.map
+*.su
+*.cyclo
+.vscode/
