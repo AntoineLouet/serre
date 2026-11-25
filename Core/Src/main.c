@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include "adc_serre.h"
 #include "tmp235.h"
+#include "ventilateur.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -36,6 +37,8 @@
 /* USER CODE BEGIN PD */
 #define VREF_MV            3300U   /* tension de reference de l'ADC (3,3 V sur la Nucleo) */
 #define PERIODE_MESURE_MS  500U    /* temps entre deux mesures */
+#define SEUIL_VENTILO_MARCHE  270     /* 27,0 degC : le ventilo demarre a partir de ce seuil */
+#define SEUIL_VENTILO_ARRET   250     /* 25,0 degC : il s'arrete a partir de ce seuil */
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -50,6 +53,7 @@ UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 static TMP235_HandleTypeDef capteur_temp;   /* capteur de temperature sur A1 */
+static VENTILO_HandleTypeDef ventilo;      /* ventilateur sur la voie 1 de la MotoDriver2 */
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -58,7 +62,7 @@ static void MX_GPIO_Init(void);
 static void MX_USART2_UART_Init(void);
 static void MX_ADC1_Init(void);
 /* USER CODE BEGIN PFP */
-
+static void Reguler_Ventilo(int16_t t_dixiemes);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -104,6 +108,8 @@ int main(void)
     Error_Handler();
   }
   TMP235_Init(&capteur_temp, &hadc1, ADC_CHANNEL_1, VREF_MV);
+  VENTILO_Init(&ventilo, VENTILO_IN1_GPIO_Port, VENTILO_IN1_Pin,
+               VENTILO_IN2_GPIO_Port, VENTILO_IN2_Pin);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -117,11 +123,15 @@ int main(void)
 
     if (TMP235_LireTemperature(&capteur_temp, &t) == HAL_OK)
     {
-      char msg[32];
+      char msg[48];
       int a = abs(t);
 
+      Reguler_Ventilo(t);
+
       /* a / 10 = partie entiere, a % 10 = chiffre apres la virgule */
-      int n = snprintf(msg, sizeof msg, "T = %s%d.%d C\r\n", (t < 0) ? "-" : "", a / 10, a % 10);
+      int n = snprintf(msg, sizeof msg, "T = %s%d.%d C  ventilo %s\r\n",
+                       (t < 0) ? "-" : "", a / 10, a % 10,
+                       VENTILO_EstEnMarche(&ventilo) ? "ON" : "OFF");
       HAL_UART_Transmit(&huart2, (uint8_t *)msg, n, 100);
     }
 
@@ -281,15 +291,29 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOC_CLK_ENABLE();
   __HAL_RCC_GPIOF_CLK_ENABLE();
   __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(VENTILO_IN1_GPIO_Port, VENTILO_IN1_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(LD3_GPIO_Port, LD3_Pin, GPIO_PIN_RESET);
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(VENTILO_IN2_GPIO_Port, VENTILO_IN2_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin : T_NRST_Pin */
   GPIO_InitStruct.Pin = T_NRST_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(T_NRST_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : VENTILO_IN1_Pin */
+  GPIO_InitStruct.Pin = VENTILO_IN1_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(VENTILO_IN1_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pin : LD3_Pin */
   GPIO_InitStruct.Pin = LD3_Pin;
@@ -298,12 +322,36 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(LD3_GPIO_Port, &GPIO_InitStruct);
 
+  /*Configure GPIO pin : VENTILO_IN2_Pin */
+  GPIO_InitStruct.Pin = VENTILO_IN2_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(VENTILO_IN2_GPIO_Port, &GPIO_InitStruct);
+
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
   /* USER CODE END MX_GPIO_Init_2 */
 }
 
 /* USER CODE BEGIN 4 */
+/**
+  * @brief  Regulation tout-ou-rien du ventilateur, avec hysteresis.
+  * @note   Entre les deux seuils, le ventilateur garde son etat : il ne
+  *         demarre pas et ne s'arrete pas sans cesse autour d'une seule valeur.
+  * @param  t_dixiemes temperature mesuree, en dixiemes de degC
+  */
+static void Reguler_Ventilo(int16_t t_dixiemes)
+{
+  if (t_dixiemes >= SEUIL_VENTILO_MARCHE)
+  {
+    VENTILO_Marche(&ventilo);
+  }
+  else if (t_dixiemes <= SEUIL_VENTILO_ARRET)
+  {
+    VENTILO_Arret(&ventilo);
+  }
+}
 
 /* USER CODE END 4 */
 
