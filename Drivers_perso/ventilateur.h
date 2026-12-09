@@ -15,8 +15,8 @@
   * ce pilote laisse toujours Input 2 a 0.
   *
   * Cablage (Nucleo-G031K8) :
-  *   Input 1 -> D9 = PA8 (label CubeMX VENTILO_IN1)
-  *   Input 2 -> D8 = PB8 (label CubeMX VENTILO_IN2)
+  *   Input 1 -> D8 = PB8 (label CubeMX VENTILO_IN1)
+  *   Input 2 -> D7 = PB2 (label CubeMX VENTILO_IN2)
   *   GND de la MotoDriver2 -> GND de la Nucleo (masse commune obligatoire)
   *
   ******************************************************************************
