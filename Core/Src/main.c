@@ -18,11 +18,18 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include <string.h>
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include <stdio.h>
+#include <stdlib.h>
+#include "adc_serre.h"
+#include "tmp235.h"
+#include "ventilateur.h"
+#include "capteur_humidite.h"
+#include "pompe.h"
+#include "suivi_humidite.h"
+#include "arrosage.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -32,6 +39,13 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+#define POMPE_TEST_DEMARRAGE      1U     /* 1 = test de la pompe au démarrage, 0 = désactivé */
+#define POMPE_TEST_DUREE_MS       1000U  /* durée du test de câblage                         */
+#define LED_PERIODE_MS            500U   /* clignotement = programme vivant                  */
+#define VREF_MV                   3300U  /* tension de référence de l'ADC (3,3 V Nucleo)     */
+#define PERIODE_TEMP_MS           1000U  /* intervalle entre deux mesures de température     */
+#define SEUIL_VENTILO_MARCHE      270    /* 27,0 °C : le ventilateur démarre                 */
+#define SEUIL_VENTILO_ARRET       250    /* 25,0 °C : le ventilateur s'arrête                */
 
 /* USER CODE END PD */
 
@@ -41,18 +55,23 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
+ADC_HandleTypeDef hadc1;
+
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-
+static TMP235_HandleTypeDef capteur_temp;   /* capteur de température sur A1 (PA1) */
+static VENTILO_HandleTypeDef ventilo;      /* ventilateur : voie 1 de la MotoDriver2 */
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART2_UART_Init(void);
+static void MX_ADC1_Init(void);
 /* USER CODE BEGIN PFP */
-
+static void Reguler_Ventilo(int16_t t_dixiemes);
+static void Suivi_Temperature(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -90,8 +109,39 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_USART2_UART_Init();
+  MX_ADC1_Init();
   /* USER CODE BEGIN 2 */
+  /* ADC partagé : vérification de la configuration + calibration */
+  if (ADC_Serre_Init(&hadc1) != HAL_OK)
+  {
+    Error_Handler();
+  }
 
+  /* Température (TMP235 sur A1) et ventilateur (MotoDriver2, voie 1) */
+  TMP235_Init(&capteur_temp, &hadc1, ADC_CHANNEL_1, VREF_MV);
+  VENTILO_Init(&ventilo, VENTILO_IN1_GPIO_Port, VENTILO_IN1_Pin,
+               VENTILO_IN2_GPIO_Port, VENTILO_IN2_Pin);
+
+  /* Capteur d'humidité + automate d'arrosage + affichage UART (pompe à l'arrêt) */
+  suivi_humidite_init(&hadc1, &huart2);
+
+#if ARROSAGE_MODE_BANC
+  {
+    static const char banc_msg[] = "*** MODE BANC : la pompe s'active quand le capteur est dans l'EAU (a remettre a 0 avant la demo) ***\r\n";
+    HAL_UART_Transmit(&huart2, (uint8_t *)banc_msg, sizeof banc_msg - 1U, 200);
+  }
+#endif
+
+#if POMPE_TEST_DEMARRAGE
+  /* Test de câblage : la pompe tourne brièvement au démarrage */
+  {
+    static const char test_msg[] = "Test pompe (1 s)...\r\n";
+    HAL_UART_Transmit(&huart2, (uint8_t *)test_msg, sizeof test_msg - 1U, 100);
+  }
+  pompe_marche();
+  HAL_Delay(POMPE_TEST_DUREE_MS);
+  pompe_arret();
+#endif
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -101,11 +151,21 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	  HAL_GPIO_TogglePin(LD3_GPIO_Port, LD3_Pin);
-	  const char msg[] = "hello serre\r\n";
-	  HAL_UART_Transmit(&huart2, (uint8_t*)msg, strlen(msg), 100);
-	  HAL_Delay(50);
-  }
+    static uint32_t dernier_clignotement = 0;
+
+    /* Humidité du sol : mesure, régulation de la pompe et affichage (non bloquant) */
+    suivi_humidite_tache();
+
+    /* Température : mesure, régulation du ventilateur et affichage (non bloquant) */
+    Suivi_Temperature();
+
+    /* LED = programme vivant (sans bloquer la boucle) */
+    if (HAL_GetTick() - dernier_clignotement >= LED_PERIODE_MS)
+    {
+      dernier_clignotement = HAL_GetTick();
+      HAL_GPIO_TogglePin(LD3_GPIO_Port, LD3_Pin);
+    }
+  }                                                 /* ferme le while(1) : NE PAS SUPPRIMER */
   /* USER CODE END 3 */
 }
 
@@ -150,6 +210,65 @@ void SystemClock_Config(void)
 }
 
 /**
+  * @brief ADC1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_ADC1_Init(void)
+{
+
+  /* USER CODE BEGIN ADC1_Init 0 */
+
+  /* USER CODE END ADC1_Init 0 */
+
+  ADC_ChannelConfTypeDef sConfig = {0};
+
+  /* USER CODE BEGIN ADC1_Init 1 */
+
+  /* USER CODE END ADC1_Init 1 */
+
+  /** Configure the global features of the ADC (Clock, Resolution, Data Alignment and number of conversion)
+  */
+  hadc1.Instance = ADC1;
+  hadc1.Init.ClockPrescaler = ADC_CLOCK_SYNC_PCLK_DIV2;
+  hadc1.Init.Resolution = ADC_RESOLUTION_12B;
+  hadc1.Init.DataAlign = ADC_DATAALIGN_RIGHT;
+  hadc1.Init.ScanConvMode = ADC_SCAN_DISABLE;
+  hadc1.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
+  hadc1.Init.LowPowerAutoWait = DISABLE;
+  hadc1.Init.LowPowerAutoPowerOff = DISABLE;
+  hadc1.Init.ContinuousConvMode = DISABLE;
+  hadc1.Init.NbrOfConversion = 1;
+  hadc1.Init.DiscontinuousConvMode = DISABLE;
+  hadc1.Init.ExternalTrigConv = ADC_SOFTWARE_START;
+  hadc1.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
+  hadc1.Init.DMAContinuousRequests = DISABLE;
+  hadc1.Init.Overrun = ADC_OVR_DATA_PRESERVED;
+  hadc1.Init.SamplingTimeCommon1 = ADC_SAMPLETIME_79CYCLES_5;
+  hadc1.Init.SamplingTimeCommon2 = ADC_SAMPLETIME_1CYCLE_5;
+  hadc1.Init.OversamplingMode = DISABLE;
+  hadc1.Init.TriggerFrequencyMode = ADC_TRIGGER_FREQ_HIGH;
+  if (HAL_ADC_Init(&hadc1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+
+  /** Configure Regular Channel
+  */
+  sConfig.Channel = ADC_CHANNEL_0;
+  sConfig.Rank = ADC_REGULAR_RANK_1;
+  sConfig.SamplingTime = ADC_SAMPLINGTIME_COMMON_1;
+  if (HAL_ADC_ConfigChannel(&hadc1, &sConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN ADC1_Init 2 */
+
+  /* USER CODE END ADC1_Init 2 */
+
+}
+
+/**
   * @brief USART2 Initialization Function
   * @param None
   * @retval None
@@ -166,7 +285,7 @@ static void MX_USART2_UART_Init(void)
   /* USER CODE END USART2_Init 1 */
   huart2.Instance = USART2;
   huart2.Init.BaudRate = 115200;
-  huart2.Init.WordLength = UART_WORDLENGTH_7B;
+  huart2.Init.WordLength = UART_WORDLENGTH_8B;
   huart2.Init.StopBits = UART_STOPBITS_1;
   huart2.Init.Parity = UART_PARITY_NONE;
   huart2.Init.Mode = UART_MODE_TX_RX;
@@ -201,15 +320,36 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOC_CLK_ENABLE();
   __HAL_RCC_GPIOF_CLK_ENABLE();
   __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOA, POMPE_IN3_Pin|POMPE_IN4_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(LD3_GPIO_Port, LD3_Pin, GPIO_PIN_RESET);
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOB, VENTILO_IN1_Pin|VENTILO_IN2_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin : T_NRST_Pin */
   GPIO_InitStruct.Pin = T_NRST_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(T_NRST_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : POMPE_IN3_Pin */
+  GPIO_InitStruct.Pin = POMPE_IN3_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_PULLDOWN;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(POMPE_IN3_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : POMPE_IN4_Pin */
+  GPIO_InitStruct.Pin = POMPE_IN4_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_PULLDOWN;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(POMPE_IN4_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pin : LD3_Pin */
   GPIO_InitStruct.Pin = LD3_Pin;
@@ -218,13 +358,64 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(LD3_GPIO_Port, &GPIO_InitStruct);
 
+  /*Configure GPIO pins : VENTILO_IN1_Pin VENTILO_IN2_Pin */
+  GPIO_InitStruct.Pin = VENTILO_IN1_Pin|VENTILO_IN2_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
   /* USER CODE END MX_GPIO_Init_2 */
 }
 
 /* USER CODE BEGIN 4 */
+/**
+  * @brief  Régulation tout-ou-rien du ventilateur, avec hystérésis.
+  * @note   Entre les deux seuils, le ventilateur garde son état.
+  * @param  t_dixiemes température mesurée, en dixièmes de °C
+  */
+static void Reguler_Ventilo(int16_t t_dixiemes)
+{
+  if (t_dixiemes >= SEUIL_VENTILO_MARCHE)
+  {
+    VENTILO_Marche(&ventilo);
+  }
+  else if (t_dixiemes <= SEUIL_VENTILO_ARRET)
+  {
+    VENTILO_Arret(&ventilo);
+  }
+}
 
+/**
+  * @brief  Mesure de température périodique (non bloquante), régulation du
+  *         ventilateur et affichage sur l'UART.
+  */
+static void Suivi_Temperature(void)
+{
+  static uint32_t dernier_instant = 0;
+  int16_t t;                      /* dixièmes de °C (248 = 24,8 °C) */
+
+  if (HAL_GetTick() - dernier_instant < PERIODE_TEMP_MS)
+  {
+    return;
+  }
+  dernier_instant = HAL_GetTick();
+
+  if (TMP235_LireTemperature(&capteur_temp, &t) == HAL_OK)
+  {
+    char msg[48];
+    int a = abs(t);
+
+    Reguler_Ventilo(t);
+
+    int n = snprintf(msg, sizeof msg, "T = %s%d.%d C  ventilo %s\r\n",
+                     (t < 0) ? "-" : "", a / 10, a % 10,
+                     VENTILO_EstEnMarche(&ventilo) ? "ON" : "OFF");
+    HAL_UART_Transmit(&huart2, (uint8_t *)msg, (uint16_t)n, 100);
+  }
+}
 /* USER CODE END 4 */
 
 /**
