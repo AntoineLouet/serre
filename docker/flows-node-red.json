@@ -1,0 +1,426 @@
+[
+    {
+        "id": "f6f2187d.f17ca8",
+        "type": "tab",
+        "label": "Flow 1",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "3cc11d24.ff01a2",
+        "type": "comment",
+        "z": "f6f2187d.f17ca8",
+        "name": "WARNING: please check you have started this container with a volume that is mounted to /data\\n otherwise any flow changes are lost when you redeploy or upgrade the container\\n (e.g. upgrade to a more recent node-red docker image).\\n  If you are using named volumes you can ignore this warning.\\n Double click or see info side panel to learn how to start Node-RED in Docker to save your work",
+        "info": "\nTo start docker with a bind mount volume (-v option), for example:\n\n```\ndocker run -it -p 1880:1880 -v /home/user/node_red_data:/data --name mynodered nodered/node-red\n```\n\nwhere `/home/user/node_red_data` is a directory on your host machine where you want to store your flows.\n\nIf you do not do this then you can experiment and redploy flows, but if you restart or upgrade the container the flows will be disconnected and lost. \n\nThey will still exist in a hidden data volume, which can be recovered using standard docker techniques, but that is much more complex than just starting with a named volume as described above.",
+        "x": 350,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "type": "tab",
+        "label": "Nucleo serie",
+        "id": "c250c30cf8b4f654"
+    },
+    {
+        "id": "nucleo_serial_in",
+        "name": "Nucleo /dev/ttyACM0",
+        "serial": "nucleo_port",
+        "wires": [
+            [
+                "nucleo_debug",
+                "nucleo_parse"
+            ]
+        ],
+        "y": 100,
+        "type": "serial in",
+        "x": 180,
+        "z": "c250c30cf8b4f654"
+    },
+    {
+        "id": "nucleo_debug",
+        "complete": "payload",
+        "console": false,
+        "statusVal": "payload",
+        "name": "Mesures Nucleo",
+        "type": "debug",
+        "tostatus": true,
+        "x": 440,
+        "targetType": "msg",
+        "wires": [],
+        "y": 100,
+        "tosidebar": true,
+        "active": true,
+        "statusType": "auto",
+        "z": "c250c30cf8b4f654"
+    },
+    {
+        "id": "nucleo_port",
+        "type": "serial-port",
+        "dsr": "none",
+        "databits": "8",
+        "dtr": "none",
+        "parity": "none",
+        "cts": "none",
+        "bin": "false",
+        "newline": "\\n",
+        "responsetimeout": "10000",
+        "addchar": "",
+        "serialport": "/dev/ttyACM0",
+        "stopbits": "1",
+        "name": "Nucleo",
+        "rts": "none",
+        "out": "char",
+        "waitfor": "",
+        "serialbaud": "115200",
+        "z": "c250c30cf8b4f654"
+    },
+    {
+        "id": "dash_base",
+        "type": "ui-base",
+        "name": "Serre",
+        "path": "/dashboard",
+        "appIcon": "",
+        "includeClientData": true,
+        "acceptsClientConfig": [
+            "ui-notification",
+            "ui-control"
+        ],
+        "showPathInSidebar": false,
+        "headerContent": "page",
+        "navigationStyle": "default",
+        "titleBarStyle": "default",
+        "showReconnectNotification": true,
+        "notificationDisplayTime": 1,
+        "showDisconnectNotification": true,
+        "allowInstall": false
+    },
+    {
+        "id": "dash_theme",
+        "type": "ui-theme",
+        "name": "Theme serre",
+        "colors": {
+            "surface": "#fcfcfd",
+            "primary": "#2e7d32",
+            "bgPage": "#f9f9fb",
+            "groupBg": "#ffffff",
+            "groupOutline": "#d9d9e0"
+        },
+        "sizes": {
+            "density": "default",
+            "pagePadding": "12px",
+            "groupGap": "12px",
+            "groupBorderRadius": "4px",
+            "widgetGap": "12px"
+        }
+    },
+    {
+        "id": "dash_page_serre",
+        "type": "ui-page",
+        "name": "Serre",
+        "ui": "dash_base",
+        "path": "/serre",
+        "icon": "sprout",
+        "layout": "grid",
+        "theme": "dash_theme",
+        "breakpoints": [
+            {
+                "name": "Default",
+                "px": 0,
+                "cols": 3
+            },
+            {
+                "name": "Tablet",
+                "px": 576,
+                "cols": 6
+            },
+            {
+                "name": "Small Desktop",
+                "px": 768,
+                "cols": 9
+            },
+            {
+                "name": "Desktop",
+                "px": 1024,
+                "cols": 12
+            }
+        ],
+        "tabs": [],
+        "untabbedGroups": "tabs",
+        "order": 1,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "dash_group_capteurs",
+        "type": "ui-group",
+        "name": "Capteurs",
+        "page": "dash_page_serre",
+        "width": 6,
+        "height": 1,
+        "order": 1,
+        "showTitle": true,
+        "className": "",
+        "visible": true,
+        "disabled": false,
+        "groupType": "default",
+        "keepLoaded": false,
+        "tab": ""
+    },
+    {
+        "id": "nucleo_parse",
+        "type": "function",
+        "z": "c250c30cf8b4f654",
+        "name": "Lire la mesure",
+        "func": "// Ligne recue : \"T = 46.6 C  ventilo ON\\r\\n\"\nconst m = msg.payload.trim().match(/T = (-?\\d+\\.\\d) C\\s+ventilo (ON|OFF)/);\nif (!m) return null;\nreturn [\n  { topic: \"serre/temperature\", payload: parseFloat(m[1]) },\n  { topic: \"serre/ventilo\", payload: m[2] }\n];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 430,
+        "y": 200,
+        "wires": [
+            [
+                "nucleo_mqtt_out"
+            ],
+            [
+                "nucleo_mqtt_out"
+            ]
+        ]
+    },
+    {
+        "id": "nucleo_gauge",
+        "type": "ui-gauge",
+        "z": "mqtt_tab",
+        "name": "Temperature",
+        "group": "dash_group_capteurs",
+        "order": 1,
+        "value": "payload",
+        "valueType": "msg",
+        "width": 3,
+        "height": 3,
+        "gtype": "gauge-half",
+        "gstyle": "needle",
+        "title": "Température",
+        "alwaysShowTitle": false,
+        "floatingTitlePosition": "top-left",
+        "units": "°C",
+        "icon": "thermometer",
+        "prefix": "",
+        "suffix": "",
+        "segments": [
+            {
+                "from": 0,
+                "color": "#5cd65c"
+            },
+            {
+                "from": 24,
+                "color": "#ffc800"
+            },
+            {
+                "from": 35,
+                "color": "#ea5353"
+            }
+        ],
+        "min": 0,
+        "max": 60,
+        "sizeThickness": 16,
+        "sizeGap": 4,
+        "sizeKeyThickness": 8,
+        "styleRounded": true,
+        "styleGlow": false,
+        "className": "",
+        "x": 620,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "nucleo_text",
+        "type": "ui-text",
+        "z": "mqtt_tab",
+        "name": "Ventilateur",
+        "group": "dash_group_capteurs",
+        "order": 2,
+        "width": 3,
+        "height": 1,
+        "label": "Ventilateur",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "Helvetica",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "value": "payload",
+        "valueType": "msg",
+        "x": 610,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "mqtt_tab",
+        "type": "tab",
+        "label": "MQTT",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "mqtt_broker_serre",
+        "type": "mqtt-broker",
+        "name": "Broker serre",
+        "broker": "mosquitto",
+        "port": "8883",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": true,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": "",
+        "tls": "tls_serre"
+    },
+    {
+        "id": "mqtt_in_topic",
+        "type": "mqtt in",
+        "z": "mqtt_tab",
+        "name": "topic",
+        "topic": "topic",
+        "qos": "2",
+        "datatype": "auto-detect",
+        "broker": "mqtt_broker_serre",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 140,
+        "y": 100,
+        "wires": [
+            [
+                "mqtt_debug_topic"
+            ]
+        ]
+    },
+    {
+        "id": "mqtt_debug_topic",
+        "type": "debug",
+        "z": "mqtt_tab",
+        "name": "Messages MQTT",
+        "active": true,
+        "tosidebar": true,
+        "console": true,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload",
+        "statusType": "auto",
+        "x": 360,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "tls_serre",
+        "type": "tls-config",
+        "name": "CA serre",
+        "cert": "",
+        "key": "",
+        "ca": "",
+        "certname": "",
+        "keyname": "",
+        "caname": "ca.crt",
+        "servername": "mosquitto",
+        "verifyservercert": true,
+        "alpnprotocol": ""
+    },
+    {
+        "id": "nucleo_mqtt_out",
+        "type": "mqtt out",
+        "z": "c250c30cf8b4f654",
+        "name": "Publier serre/...",
+        "topic": "",
+        "qos": "1",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "mqtt_broker_serre",
+        "x": 690,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "mqtt_in_serre",
+        "type": "mqtt in",
+        "z": "mqtt_tab",
+        "name": "serre/#",
+        "topic": "serre/#",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "mqtt_broker_serre",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 140,
+        "y": 220,
+        "wires": [
+            [
+                "mqtt_switch_serre"
+            ]
+        ]
+    },
+    {
+        "id": "mqtt_switch_serre",
+        "type": "switch",
+        "z": "mqtt_tab",
+        "name": "Par sujet",
+        "property": "topic",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "serre/temperature",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "serre/ventilo",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 2,
+        "x": 360,
+        "y": 220,
+        "wires": [
+            [
+                "nucleo_gauge"
+            ],
+            [
+                "nucleo_text"
+            ]
+        ]
+    }
+]

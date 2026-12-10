@@ -1,0 +1,16 @@
+[req]
+distinguished_name = dn
+prompt = no
+
+[dn]
+C  = FR
+ST = IDF
+L  = Paris
+O  = Serre
+CN = localhost
+
+[v3_server]
+basicConstraints = CA:FALSE
+keyUsage = digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName = DNS:localhost, DNS:mosquitto, IP:127.0.0.1
