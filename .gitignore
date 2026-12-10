@@ -9,3 +9,4 @@ build/
 *.su
 *.cyclo
 .vscode/
+Tests/build/

@@ -36,4 +36,13 @@ void suivi_humidite_tache(void);
  */
 uint8_t suivi_humidite_dernier_pourcent(void);
 
+/**
+ * @brief  Active (1) ou suspend (0) l'arrosage automatique.
+ *         Suspendu : la pompe est pilotée à la main (pompe_marche / pompe_arret),
+ *         les mesures et l'affichage UART continuent.
+ *         Réactivé : l'automate repart de REPOS, pompe arrêtée (ce qui efface
+ *         aussi un DEFAUT ARROSAGE sans RESET de la carte).
+ */
+void suivi_humidite_arrosage_auto(uint8_t actif);
+
 #endif /* SUIVI_HUMIDITE_H */

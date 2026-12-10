@@ -79,6 +79,22 @@ void Error_Handler(void);
 #define T_JTCK_GPIO_Port GPIOA
 #define VENTILO_IN2_Pin GPIO_PIN_2
 #define VENTILO_IN2_GPIO_Port GPIOB
+#define BTN_SELECTION_Pin GPIO_PIN_6
+#define BTN_SELECTION_GPIO_Port GPIOA
+#define BTN_ACTION_Pin GPIO_PIN_7
+#define BTN_ACTION_GPIO_Port GPIOA
+#define LCD_E_Pin GPIO_PIN_1
+#define LCD_E_GPIO_Port GPIOB
+#define LCD_RS_Pin GPIO_PIN_15
+#define LCD_RS_GPIO_Port GPIOA
+#define LCD_D7_Pin GPIO_PIN_3
+#define LCD_D7_GPIO_Port GPIOB
+#define LCD_D6_Pin GPIO_PIN_4
+#define LCD_D6_GPIO_Port GPIOB
+#define LCD_D5_Pin GPIO_PIN_5
+#define LCD_D5_GPIO_Port GPIOB
+#define LCD_D4_Pin GPIO_PIN_9
+#define LCD_D4_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 
