@@ -83,6 +83,8 @@ void Error_Handler(void);
 #define BTN_SELECTION_GPIO_Port GPIOA
 #define BTN_ACTION_Pin GPIO_PIN_7
 #define BTN_ACTION_GPIO_Port GPIOA
+#define BTN_VCC_Pin GPIO_PIN_11
+#define BTN_VCC_GPIO_Port GPIOA
 #define LCD_E_Pin GPIO_PIN_1
 #define LCD_E_GPIO_Port GPIOB
 #define LCD_RS_Pin GPIO_PIN_15

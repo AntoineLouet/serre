@@ -153,6 +153,8 @@ int main(void)
   suivi_humidite_init(&hadc1, &huart2);
 
   /* Écran et boutons : tout démarre en mode AUTO */
+  /* A5 = PA11 fournit le 3,3 V du module boutons (pull-ups) : niveau haut permanent */
+  HAL_GPIO_WritePin(BTN_VCC_GPIO_Port, BTN_VCC_Pin, GPIO_PIN_SET);
   BOUTON_Init(&bouton_selection, BTN_SELECTION_GPIO_Port, BTN_SELECTION_Pin);
   BOUTON_Init(&bouton_action, BTN_ACTION_GPIO_Port, BTN_ACTION_Pin);
   ihm = IHM_EtatInitial();
@@ -371,6 +373,9 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_WritePin(LD3_GPIO_Port, LD3_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(BTN_VCC_GPIO_Port, BTN_VCC_Pin, GPIO_PIN_SET);
+
+  /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOB, LCD_E_Pin|VENTILO_IN2_Pin|LCD_D7_Pin|LCD_D6_Pin
                           |LCD_D5_Pin|VENTILO_IN1_Pin|LCD_D4_Pin, GPIO_PIN_RESET);
 
@@ -399,6 +404,13 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : BTN_VCC_Pin (alimente le module Grove Dual Button) */
+  GPIO_InitStruct.Pin = BTN_VCC_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(BTN_VCC_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pin : LCD_RS_Pin */
   GPIO_InitStruct.Pin = LCD_RS_Pin;

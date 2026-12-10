@@ -12,7 +12,7 @@
  * 1 = MODE BANC DE TEST     : logique INVERSE, la pompe se déclenche quand le capteur
  *     est dans l'EAU (humidité >= seuil haut). Pratique pour tester la pompe à
  *     l'établi, mais à REMETTRE À 0 avant la démonstration. */
-#define ARROSAGE_MODE_BANC          1U
+#define ARROSAGE_MODE_BANC          0U
 
 /* ---- Réglages ------------------------------------------------------------ */
 #define ARROSAGE_SEUIL_BAS          30U      /* % : en dessous, on arrose          */
